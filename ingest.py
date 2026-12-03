@@ -8,6 +8,7 @@ import chromadb
 
 DEFAULT_KB_DIR = Path(__file__).resolve().parent / "knowledge_base"
 DEFAULT_DB_DIR = Path(__file__).resolve().parent / "chroma_db"
+TRACK3_DATA_DIR = Path(__file__).resolve().parent / "capstone_3_research" / "data"
 
 
 def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
@@ -35,6 +36,7 @@ def ingest_directory(
     collection_name: str = "ece_knowledge",
     chunk_size: int = 500,
     overlap: int = 50,
+    extra_dirs: tuple[Path, ...] = (),
 ) -> int:
     """Save .md and .txt files into ChromaDB with idempotent upsert; drop chunks of removed text."""
     db_dir.mkdir(parents=True, exist_ok=True)
@@ -42,7 +44,8 @@ def ingest_directory(
     collection = client.get_or_create_collection(collection_name)
 
     docs, ids, metas = [], [], []
-    for path in sorted(kb_dir.glob("*")):
+    sources = [p for d in (kb_dir, *extra_dirs) for p in sorted(d.glob("*")) if d.is_dir()]
+    for path in sources:
         if path.suffix.lower() not in {".md", ".txt"} or not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
@@ -65,7 +68,7 @@ def main() -> None:
     parser.add_argument("--db-dir", type=Path, default=DEFAULT_DB_DIR)
     args = parser.parse_args()
 
-    total = ingest_directory(args.kb_dir, args.db_dir)
+    total = ingest_directory(args.kb_dir, args.db_dir, extra_dirs=(TRACK3_DATA_DIR,))  # Day 2 KB + Track 3 spec
     print(f"Ingestion complete. Collection 'ece_knowledge' now holds {total} chunks.")
 
 
