@@ -296,3 +296,17 @@ def test_live_report_body_is_rebuilt_from_tool_results(ws: Path, monkeypatch):
     front = report.split("**Pareto front (min latency, max F1)**:")[1].splitlines()[0]
     assert all(pid in front for pid in ("ECE-TEST-207", "ECE-TEST-210", "ECE-TEST-211", "ECE-2025-101", "ECE-2025-103", "ECE-TEST-209"))
     assert "Model summary (unverified)" in report
+
+
+def test_tools_accept_str_workdir_and_null_args(ws: Path):
+    wd = str(ws)  # evaluators may pass a plain string instead of a Path
+    assert read_papers(wd, "data/paper_abstracts.json")["ok"] is True
+    assert list_dir(wd, "data")["ok"] is True
+    assert write_report(wd, "out/x.md", "hi")["ok"] is True
+    assert pareto_ranker(wd, [_rec("A", 1, 0.9)])["ok"] is True
+    assert latency_budget_margin_checker(wd, 10)["ok"] is True
+    for bad in (None, 123, "", ["data"]):
+        assert list_dir(wd, bad)["ok"] is False
+        assert read_papers(wd, bad)["ok"] is False
+        assert write_report(wd, bad, "x")["ok"] is False
+    assert query_standards(wd, None)["ok"] in (True, False)

@@ -31,6 +31,11 @@ def _safe_path(workdir: Path, rel: object) -> Path:
     return target
 
 
+def _wd(workdir) -> Path:
+    """Accept str or Path so callers cannot crash a tool with the wrong type."""
+    return Path(workdir)
+
+
 def _error(exc: Exception, **extra: object) -> dict:
     return {"ok": False, "error": type(exc).__name__, "detail": str(exc), **extra}
 
@@ -62,6 +67,7 @@ def screen_record(record: dict, max_latency_ms: float = MAX_LATENCY_MS, min_f1: 
 
 def list_dir(workdir: Path, directory: str = ".") -> dict:
     try:
+        workdir = _wd(workdir)
         target = _safe_path(workdir, directory)
         if not target.is_dir():
             return {"ok": False, "error": "FileNotFoundError", "detail": f"Missing directory '{directory}'."}
@@ -73,6 +79,7 @@ def list_dir(workdir: Path, directory: str = ".") -> dict:
 
 def read_papers(workdir: Path, filepath: str) -> dict:
     try:
+        workdir = _wd(workdir)
         target = _safe_path(workdir, filepath)
         if target.suffix.lower() != ".json":
             return {"ok": False, "error": "UnsupportedFileType", "detail": "Only .json paper files can be read."}
@@ -113,6 +120,7 @@ def read_papers(workdir: Path, filepath: str) -> dict:
 
 def query_standards(workdir: Path, query_text: str) -> dict:
     try:
+        workdir = _wd(workdir)
         client = chromadb.PersistentClient(path=str(workdir / "capstone_memory"))
         col = client.get_or_create_collection("research_specs")
         if col.count() == 0:
@@ -125,6 +133,7 @@ def query_standards(workdir: Path, query_text: str) -> dict:
 
 def write_report(workdir: Path, filepath: str, content: str) -> dict:
     try:
+        workdir = _wd(workdir)
         if not isinstance(content, str):
             raise TypeError("Report content must be a string.")
         target = _safe_path(workdir, filepath)
@@ -145,6 +154,7 @@ def pareto_ranker(workdir: Path, records: list) -> dict:
     Records with unsafe metrics go to ``excluded`` and are never treated as zero.
     """
     try:
+        workdir = _wd(workdir)
         if not isinstance(records, list):
             raise TypeError("records must be a list of paper dicts.")
         usable, excluded = [], []
@@ -195,6 +205,7 @@ def latency_budget_margin_checker(
     Both values must be in ``unit`` (ms, us or s). Output is always in milliseconds.
     """
     try:
+        workdir = _wd(workdir)
         if unit not in _UNIT_TO_MS:
             return {"ok": False, "error": "InvalidUnit", "detail": f"Unit must be one of {sorted(_UNIT_TO_MS)}."}
         for name, val in (("observed_latency_ms", observed_latency_ms), ("max_latency_ms", max_latency_ms)):
