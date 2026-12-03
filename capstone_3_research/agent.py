@@ -59,6 +59,13 @@ def _groq_request(payload: dict, key: str, post=requests.post, sleep=time.sleep)
     return resp
 
 
+def _compact(row: dict) -> dict:
+    """Shrink very long observations so the model sees the key facts, not a wall of JSON."""
+    text = json.dumps(row["observation"])
+    obs = row["observation"] if len(text) <= 6000 else {"truncated": text[:6000]}
+    return {"step": row["step"], "tool": row["tool"], "args": {k: (str(v)[:200]) for k, v in row["args"].items()}, "status": row["status"], "observation": obs}
+
+
 def _llm_decide(goal: str, trace: list[dict], precedents: list[dict]) -> dict:
     load_dotenv()
     key = os.environ.get("GROQ_API_KEY", "").strip()
@@ -75,10 +82,15 @@ def _llm_decide(goal: str, trace: list[dict], precedents: list[dict]) -> dict:
                     "Never write text outside JSON. "
                     'Schema: {"thought": "...", "tool": "list_dir|read_papers|query_standards|pareto_ranker|latency_budget_margin_checker|write_report|FINAL_ANSWER", "args": {...}}. '
                     "Tools: list_dir(directory), read_papers(filepath), query_standards(query_text), pareto_ranker(records), latency_budget_margin_checker(observed_latency_ms, max_latency_ms, unit), write_report(filepath, content), FINAL_ANSWER(). "
-                    "Use relative workspace paths (e.g. 'data', 'out/research_report.md') and keep report under 150 words."
+                    "Use relative workspace paths (e.g. 'data', 'out/research_report.md') and keep report under 150 words. "
+                    "Procedure: (1) read_papers on 'data/paper_abstracts.json' (only .json files are papers; never read .md files). "
+                    "(2) pareto_ranker with args {\"records\": <the 'records' list from step 1>}. "
+                    "(3) write_report to 'out/research_report.md': targets latency_ms <= 50 and f1_score >= 0.85; "
+                    "list PASS, FAIL and quarantined paper_ids, the Pareto front ids, and say ECE-TEST ids are test data. "
+                    "(4) Then answer FINAL_ANSWER. Do not repeat a tool call that already succeeded."
                 ),
             },
-            {"role": "user", "content": json.dumps({"goal": goal, "precedents": precedents, "trace": trace[-5:]})},
+            {"role": "user", "content": json.dumps({"goal": goal, "precedents": precedents, "trace": [_compact(t) for t in trace[-5:]]})},
         ],
         "temperature": 0.1,
         "max_tokens": 550,
