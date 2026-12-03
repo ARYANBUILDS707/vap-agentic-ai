@@ -280,3 +280,19 @@ def test_cross_session_aar_run2_faster_than_run1(tmp_path: Path):
         out.append(json.loads(proc.stdout))
     assert out[0]["recalled"] == 0 and out[1]["recalled"] >= 1
     assert out[1]["steps"] < out[0]["steps"]
+
+
+def test_live_report_body_is_rebuilt_from_tool_results(ws: Path, monkeypatch):
+    """A model that lists a wrong Pareto front must not change the facts in the saved report."""
+    papers = read_papers(ws, "data/paper_abstracts.json")
+    steps = iter([
+        {"tool": "read_papers", "args": {"filepath": "data/paper_abstracts.json"}},
+        {"tool": "pareto_ranker", "args": {"records": papers["records"][:2]}},  # model passes a subset
+        {"tool": "write_report", "args": {"filepath": "out/research_report.md", "content": "Pareto Front: ECE-TEST-207 only"}},
+    ])
+    monkeypatch.setattr(agent_mod, "_llm_decide", lambda *a, **k: next(steps))
+    agent_mod.run_agent("goal", workdir=ws, mock_llm=False)
+    report = (ws / "out" / "research_report.md").read_text(encoding="utf-8")
+    front = report.split("**Pareto front (min latency, max F1)**:")[1].splitlines()[0]
+    assert all(pid in front for pid in ("ECE-TEST-207", "ECE-TEST-210", "ECE-TEST-211", "ECE-2025-101", "ECE-2025-103", "ECE-TEST-209"))
+    assert "Model summary (unverified)" in report

@@ -169,6 +169,19 @@ def _build_report(records: list[dict], quarantined: list[dict], pareto: dict) ->
     )
 
 
+def _grounded_content(trace: list[dict], model_text: str) -> str | None:
+    """Rebuild the report body from tool results; keep the model's wording only as a labelled summary."""
+    ok = lambda name: next((r["observation"] for r in reversed(trace) if r["tool"] == name and r["observation"].get("ok")), None)
+    papers = ok("read_papers")
+    if papers is None:
+        return None
+    pareto = TOOL_REGISTRY["pareto_ranker"](Path("."), papers["records"])  # never trust the model's record subset
+    if not pareto.get("ok"):
+        return None
+    body = _build_report(papers["records"], papers["quarantined"], pareto)
+    return body + f"\n## Model summary (unverified)\n{model_text.strip()}\n" if model_text.strip() else body
+
+
 def run_agent(
     goal: str,
     workdir: Path | None = None,
@@ -200,6 +213,8 @@ def run_agent(
             break
         if tool == "FINAL_ANSWER":
             break
+        if tool == "write_report" and not mock_llm and isinstance(args.get("content"), str):
+            args["content"] = _grounded_content(trace, args["content"]) or args["content"]
         fn = TOOL_REGISTRY.get(tool)
         if fn is None:
             obs = {"ok": False, "error": "UnknownTool"}
