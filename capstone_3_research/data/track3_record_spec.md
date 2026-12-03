@@ -1,0 +1,14 @@
+# Track 3 Paper Record Specification
+- Each record in paper_abstracts.json is one JSON object. Required keys: paper_id, latency_ms, f1_score.
+- latency_ms is end-to-end inference latency in milliseconds. It must be a finite number greater than 0.
+- f1_score is a unitless value in the closed range 0.0 to 1.0. A percentage such as 94 is out of range and is quarantined.
+- Optional keys: title, status, dataset, hardware, sram_kb, power_mw, source_section, provenance.
+- Provenance: records whose paper_id starts with ECE-TEST- are author-created test records. They are not published papers.
+- Missing-value rule: a missing, null, empty, string or NaN metric is never treated as zero. The record is quarantined with a reason.
+- Quarantined records stay in the read_papers result under "quarantined" so that they can be diagnosed.
+- paper_id must be unique. A repeated paper_id is quarantined as duplicate_paper_id.
+- Screening result PASS: latency_ms <= 50.0 and f1_score >= 0.85, both valid. Boundary values pass.
+- Screening result FAIL: both metrics are valid and at least one misses its target.
+- Screening result INSUFFICIENT_EVIDENCE: a required metric is missing, malformed or out of range.
+- Pareto comparison uses only valid records: lower latency_ms and higher f1_score are better. Equal metrics are a tie.
+- Ingestion reads this file as a standard. Record rows are indexed by paper_id so repeated ingestion adds no duplicates.
